@@ -1,12 +1,13 @@
 #ifndef CONSOLE_H
 #define CONSOLE_H
+
 #include <stdint.h>
 
-#define COLOR_GRAY   0x07
-#define COLOR_GREEN  0x0A
-#define COLOR_CYAN   0x0B
-#define COLOR_RED    0x0C
-#define COLOR_PANIC  0x4F
+#define COLOR_GRAY  0x07
+#define COLOR_GREEN 0x0A
+#define COLOR_CYAN  0x0B
+#define COLOR_RED   0x0C
+#define COLOR_PANIC 0x4F
 
 void kputc(char c);
 void kputs(const char *s);

@@ -1,4 +1,4 @@
-/* Kernel entry point: bring up each subsystem in order, then run the shell. */
+/* kmain. bring the pieces up one by one then hand control to the shell. */
 #include "bootinfo.h"
 #include "console.h"
 #include "gdt.h"
@@ -13,10 +13,16 @@
 boot_info_t g_boot_info;
 int g_boot_valid;
 
-/* kernel.ld writes the magic + this entry's address into the header at KERNEL_BASE */
+/* kernel.ld patched the magic + entry address into the header at KERNEL_BASE,
+ * this is the function it jumps to. the section attribute keeps kmain first
+ * so the header lands at a known spot. */
 __attribute__((section(".text.kmain")))
-void kmain(boot_info_t *bi) {
-    if (bi && bi->magic == BOOTINFO_MAGIC) { g_boot_info = *bi; g_boot_valid = 1; }
+void kmain(boot_info_t *bi)
+{
+    if (bi && bi->magic == BOOTINFO_MAGIC) {
+        g_boot_info = *bi;
+        g_boot_valid = 1;
+    }
 
     gdt_init();
     idt_init();
@@ -26,7 +32,8 @@ void kmain(boot_info_t *bi) {
 
     if (g_boot_valid && pmm_init((e820_entry_t *)g_boot_info.mmap_addr, g_boot_info.mmap_count)) {
         uint32_t hp = pmm_alloc_contig(HEAP_FRAMES);
-        if (hp) heap_init((void *)hp, HEAP_FRAMES * FRAME_SIZE);
+        if (hp)
+            heap_init((void *)hp, HEAP_FRAMES * FRAME_SIZE);
     }
 
     kset_color(COLOR_GREEN);

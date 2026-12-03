@@ -1,16 +1,21 @@
-# Requires: nasm, gcc (with -m32 support), binutils (ld/objcopy), make. Optional: qemu-system-i386
-STAGE2_SECTORS := 16
-KERNEL_SECTORS := 64
+# build requirements: nasm, gcc with 32-bit support, ld, objcopy
+# qemu-system-i386 is only needed for `make run`
 
-CC      := gcc
-LD      := ld
-NASM    := nasm
-CFLAGS  := -m32 -ffreestanding -fno-pic -fno-pie -fno-stack-protector -fno-builtin \
-           -nostdlib -O2 -Wall -Wextra -Iinclude -mno-sse -mno-mmx -mgeneral-regs-only -Wno-array-bounds
-LDFLAGS := -m elf_i386 -nostdlib -z noexecstack --no-warn-rwx-segments
+STAGE2_SECTORS = 16
+KERNEL_SECTORS = 64
 
-BUILD := build
-IMG   := $(BUILD)/disk.img
+CC = gcc
+LD = ld
+NASM = nasm
+
+CFLAGS = -m32 -ffreestanding -fno-pic -fno-pie -fno-stack-protector -fno-builtin \
+         -nostdlib -O2 -Wall -Wextra -Iinclude -mno-sse -mno-mmx -mgeneral-regs-only \
+         -Wno-array-bounds
+
+LDFLAGS = -m elf_i386 -nostdlib -z noexecstack --no-warn-rwx-segments
+
+BUILD = build
+IMG = $(BUILD)/disk.img
 
 all: $(IMG)
 
@@ -29,15 +34,15 @@ $(BUILD)/stage2.o: src/stage2.c include/boot_info.h | $(BUILD)
 $(BUILD)/stage2.bin: $(BUILD)/stage2_entry.o $(BUILD)/stage2.o boot/stage2.ld
 	$(LD) $(LDFLAGS) -T boot/stage2.ld $(BUILD)/stage2_entry.o $(BUILD)/stage2.o -o $(BUILD)/stage2.elf
 	objcopy -O binary $(BUILD)/stage2.elf $@
-	@size=$$(wc -c < $@); max=$$(( $(STAGE2_SECTORS) * 512 )); \
-	  if [ $$size -gt $$max ]; then echo "stage2 too big ($$size > $$max)"; exit 1; fi; \
-	  echo "stage2: $$size / $$max bytes"
+	@sz=$$(wc -c < $@); lim=$$(( $(STAGE2_SECTORS) * 512 )); \
+	  echo "stage2: $$sz / $$lim bytes"; \
+	  test $$sz -le $$lim || { echo "stage2 is too big, bump STAGE2_SECTORS"; exit 1; }
 	truncate -s $$(( $(STAGE2_SECTORS) * 512 )) $@
 
-# every kernel/*.c is compiled automatically (add a file, just run make)
-KSRC := $(wildcard kernel/*.c)
-KOBJ := $(patsubst kernel/%.c,$(BUILD)/k_%.o,$(KSRC))
-HDRS := $(wildcard include/*.h)
+# kernel sources are picked up automatically, just drop a new .c in kernel/
+KSRC = $(wildcard kernel/*.c)
+KOBJ = $(patsubst kernel/%.c,$(BUILD)/k_%.o,$(KSRC))
+HDRS = $(wildcard include/*.h)
 
 $(BUILD)/k_%.o: kernel/%.c $(HDRS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -45,9 +50,9 @@ $(BUILD)/k_%.o: kernel/%.c $(HDRS) | $(BUILD)
 $(BUILD)/kernel.bin: $(KOBJ) kernel/kernel.ld
 	$(LD) $(LDFLAGS) -T kernel/kernel.ld $(KOBJ) -o $(BUILD)/kernel.elf
 	objcopy -O binary $(BUILD)/kernel.elf $@
-	@size=$$(wc -c < $@); max=$$(( $(KERNEL_SECTORS) * 512 )); \
-	  echo "kernel: $$size / $$max bytes"; \
-	  if [ $$size -gt $$max ]; then echo "kernel too big ($$size > $$max), raise KERNEL_SECTORS"; exit 1; fi
+	@sz=$$(wc -c < $@); lim=$$(( $(KERNEL_SECTORS) * 512 )); \
+	  echo "kernel: $$sz / $$lim bytes"; \
+	  test $$sz -le $$lim || { echo "kernel is too big, bump KERNEL_SECTORS"; exit 1; }
 	truncate -s $$(( $(KERNEL_SECTORS) * 512 )) $@
 
 $(IMG): $(BUILD)/stage1.bin $(BUILD)/stage2.bin $(BUILD)/kernel.bin
