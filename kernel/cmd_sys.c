@@ -2,6 +2,7 @@
 #include "console.h"
 #include "timer.h"
 #include "kstring.h"
+#include "io.h"
 
 static void cmd_uptime(char *args)
 {
@@ -112,8 +113,77 @@ static void cmd_sleep(char *args)
     kputs("done\n");
 }
 
+/* very small CMOS/RTC reader. we only need the clock regs. */
+static uint8_t cmos_read(uint8_t reg)
+{
+    outb(0x70, reg | 0x80);     /* top bit keeps NMI alone */
+    return inb(0x71);
+}
+
+static uint32_t bcd_to_bin(uint8_t v)
+{
+    return (uint32_t)(v & 0x0F) + (uint32_t)(v >> 4) * 10;
+}
+
+static void put2(uint32_t v)
+{
+    if (v < 10)
+        kputc('0');
+    kdec(v);
+}
+
+static void cmd_date(char *args)
+{
+    (void)args;
+
+    while (cmos_read(0x0A) & 0x80)      /* wait until it's not mid-update */
+        ;
+
+    uint8_t sec  = cmos_read(0x00);
+    uint8_t min  = cmos_read(0x02);
+    uint8_t hour = cmos_read(0x04);
+    uint8_t day  = cmos_read(0x07);
+    uint8_t mon  = cmos_read(0x08);
+    uint8_t year = cmos_read(0x09);
+    uint8_t regb = cmos_read(0x0B);
+
+    if (!(regb & 0x04)) {               /* not binary -> it's BCD */
+        sec  = (uint8_t)bcd_to_bin(sec);
+        min  = (uint8_t)bcd_to_bin(min);
+        day  = (uint8_t)bcd_to_bin(day);
+        mon  = (uint8_t)bcd_to_bin(mon);
+        year = (uint8_t)bcd_to_bin(year);
+    }
+
+    int pm = hour & 0x80;
+    hour &= 0x7F;
+    if (!(regb & 0x04))
+        hour = (uint8_t)bcd_to_bin(hour);
+
+    if (!(regb & 0x02)) {               /* 12h clock, convert to 24h */
+        if (pm && hour != 12)
+            hour += 12;
+        else if (!pm && hour == 12)
+            hour = 0;
+    }
+
+    put2(2000 + year);
+    kputc('-');
+    put2(mon);
+    kputc('-');
+    put2(day);
+    kputc(' ');
+    put2(hour);
+    kputc(':');
+    put2(min);
+    kputc(':');
+    put2(sec);
+    kputc('\n');
+}
+
 static const struct shell_cmd cmds[] = {
     { "uptime", "time since boot", cmd_uptime },
+    { "date", "read the RTC", cmd_date },
     { "cpuid", "CPU vendor and brand", cmd_cpuid },
     { "sleep", "sleep N: wait N seconds", cmd_sleep },
     { "peek", "peek ADDR [N]: hex dump (hex addr)", cmd_peek },

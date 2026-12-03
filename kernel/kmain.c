@@ -24,6 +24,7 @@ void kmain(boot_info_t *bi)
         g_boot_valid = 1;
     }
 
+    serial_init();
     gdt_init();
     idt_init();
     pic_init();

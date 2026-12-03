@@ -16,4 +16,8 @@ void khex(uint64_t v, int digits);
 void kclear(void);
 void kset_color(uint8_t c);
 
+/* serial side of the console, handy for headless qemu */
+void serial_init(void);
+int serial_getc(void);      /* -1 when there's nothing to read */
+
 #endif

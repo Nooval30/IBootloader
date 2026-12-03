@@ -25,6 +25,26 @@ static void ser(char c)
     outb(COM1, (uint8_t)c);
 }
 
+/* 115200 8N1, no flow control */
+void serial_init(void)
+{
+    outb(COM1 + 1, 0x00);
+    outb(COM1 + 3, 0x80);
+    outb(COM1 + 0, 0x03);
+    outb(COM1 + 1, 0x00);
+    outb(COM1 + 3, 0x03);
+    outb(COM1 + 2, 0x01);       /* enable the fifo but don't clear it, stage2
+                                 * may already have queued some input for us */
+    outb(COM1 + 4, 0x0B);
+}
+
+int serial_getc(void)
+{
+    if (!(inb(COM1 + 5) & 0x01))
+        return -1;
+    return inb(COM1);
+}
+
 static void scroll(void)
 {
     for (int i = 0; i < 80 * 24; i++)

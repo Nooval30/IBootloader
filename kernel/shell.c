@@ -136,6 +136,9 @@ static void set_line(const char *s)
 
 static void handle_key(int c)
 {
+    if (c == 0x7F)          /* terminals send DEL for backspace */
+        c = '\b';
+
     if (c == KEY_UP) {
         if (hist_sel + 1 < hist_len) {
             if (hist_sel == -1) {
@@ -174,13 +177,24 @@ void shell_run(void)
     prompt();
 
     for (;;) {
+        int c = -1;
+
+        /* keyboard and serial are both polled. no serial irq yet, so no hlt
+         * here -- the pause just keeps the cpu from spinning flat out. */
         __asm__ volatile("cli");
-        if (keyboard_empty()) {
-            __asm__ volatile("sti; hlt");
+        if (!keyboard_empty())
+            c = keyboard_pop();
+        __asm__ volatile("sti");
+
+        if (c < 0)
+            c = serial_getc();
+        if (c < 0) {
+            __asm__ volatile("pause");
             continue;
         }
-        int c = keyboard_pop();
-        __asm__ volatile("sti");
+
+        if (c == '\r')
+            c = '\n';
         handle_key(c);
     }
 }
