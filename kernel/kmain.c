@@ -28,6 +28,7 @@ void kmain(boot_info_t *bi)
     gdt_init();
     idt_init();
     pic_init();
+    serial_irq_enable();
     timer_init(100);
     keyboard_init();
 

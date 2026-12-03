@@ -67,11 +67,12 @@ run-nogui: $(IMG)
 	qemu-system-i386 -drive format=raw,file=$(IMG) -display none -serial stdio
 
 test: $(IMG)
+	@rm -f $(BUILD)/serial.log
 	@echo "booting headless (8s)..."
 	@timeout 8 qemu-system-i386 -drive format=raw,file=$(IMG) -display none \
 		-serial file:$(BUILD)/serial.log -no-reboot >/dev/null 2>&1 || true
-	@grep -q "Kernel up" $(BUILD)/serial.log && echo "test: PASS" \
-		|| { echo "test: FAIL"; cat $(BUILD)/serial.log; exit 1; }
+	@grep -q "kernel> " $(BUILD)/serial.log && echo "test: PASS" \
+		|| { echo "test: FAIL"; cat $(BUILD)/serial.log 2>/dev/null; exit 1; }
 
 clean:
 	rm -rf $(BUILD)

@@ -1,9 +1,9 @@
 # ibootloader
 
 A tiny x86 bootloader + 32-bit kernel I've been poking at. Stage 1 is a 512-byte
-MBR, stage 2 is written in C and sets up a flat GDT so it can run in protected
-mode, then it jumps into the kernel which brings up the basics and drops you in a
-small shell.
+MBR, stage 2 switches to protected mode with a small GDT and clears the way for
+the C part, which prints the memory map and jumps into the kernel. The kernel
+brings up the basics and drops you in a small shell.
 
 It's a hobby thing, not even close to production. No paging, no filesystem, no
 userspace. It boots, prints the memory map, and lets you poke at the machine.
@@ -11,14 +11,14 @@ userspace. It boots, prints the memory map, and lets you poke at the machine.
 ## Build
 
 You need `nasm`, `gcc` with 32-bit support (`gcc-multilib` on Debian/Ubuntu),
-`binutils`, and `make`. `qemu-system-i386` is only needed to run it.
+`binutils`, and `make`. `qemu-system-i386` is needed to run it or `make test`.
 
 ```
 make
 ```
 
-The result is `build/disk.img`, a raw 1.44 MB floppy image. Everything (stage 1,
-stage 2, kernel) is concatenated into it.
+The result is `build/disk.img`, a raw 1.44 MB disk image (qemu boots it as an
+IDE disk). Everything (stage 1, stage 2, kernel) is concatenated into it.
 
 ## Run
 
@@ -73,6 +73,6 @@ Makefile (64 sectors = 32 KiB by default), so bump it if you add a lot of code.
 - no paging, everything is flat physical memory
 - fixed-size kernel, no ELF loading
 - PS/2 keyboard only speaks scancode set 1
-- no serial IRQ, the shell polls
+- serial console is IRQ4, but only COM1 and only 8N1
 - 8259 PIC only, no APIC/SMP
 - no filesystem, disk is just the raw image

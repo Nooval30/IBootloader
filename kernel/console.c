@@ -1,6 +1,8 @@
 /* 80x25 VGA text console, also mirrored to COM1 so `make run-nogui` works. */
 #include "console.h"
 #include "io.h"
+#include "idt.h"
+#include "pic.h"
 
 #define VGA  ((volatile uint16_t *)0xB8000)
 #define COM1 0x3F8
@@ -8,6 +10,10 @@
 /* start halfway down the screen so the bootloader's messages stay visible */
 static int cx = 0, cy = 14;
 static uint8_t col = COLOR_GRAY;
+
+/* serial rx ring. irq4 fills it, serial_getc() drains it. */
+static volatile uint8_t rxbuf[256];
+static volatile uint8_t rx_head, rx_tail;
 
 static void cursor_update(void)
 {
@@ -25,24 +31,57 @@ static void ser(char c)
     outb(COM1, (uint8_t)c);
 }
 
-/* 115200 8N1, no flow control */
 void serial_init(void)
 {
     outb(COM1 + 1, 0x00);
     outb(COM1 + 3, 0x80);
-    outb(COM1 + 0, 0x03);
+    outb(COM1 + 0, 0x01);       /* divisor 1 = 115200 baud */
     outb(COM1 + 1, 0x00);
-    outb(COM1 + 3, 0x03);
-    outb(COM1 + 2, 0x01);       /* enable the fifo but don't clear it, stage2
-                                 * may already have queued some input for us */
+    outb(COM1 + 3, 0x03);       /* 8n1 */
+    outb(COM1 + 2, 0xC7);       /* fifo on, clear both ends */
     outb(COM1 + 4, 0x0B);
+}
+
+static void __attribute__((interrupt)) irq4(struct int_frame *f)
+{
+    (void)f;
+
+    for (;;) {
+        uint8_t lsr = inb(COM1 + 5);
+        if (!(lsr & 0x01) || lsr == 0xFF)   /* 0xFF means no uart at all */
+            break;
+
+        uint8_t b = inb(COM1);
+        uint8_t n = (uint8_t)(rx_head + 1);
+        if (n != rx_tail) {
+            rxbuf[rx_head] = b;
+            rx_head = n;
+        }
+    }
+
+    pic_eoi(4);
+}
+
+void serial_irq_enable(void)
+{
+    outb(COM1 + 1, 0x01);       /* rx data available */
+    idt_set_gate(0x24, (void (*)(void))irq4);
+    pic_unmask(4);
 }
 
 int serial_getc(void)
 {
-    if (!(inb(COM1 + 5) & 0x01))
-        return -1;
-    return inb(COM1);
+    if (rx_head != rx_tail) {
+        int c = rxbuf[rx_tail];
+        rx_tail = (uint8_t)(rx_tail + 1);
+        return c;
+    }
+
+    /* irq should have grabbed it, but polling still works if it's disabled */
+    uint8_t lsr = inb(COM1 + 5);
+    if ((lsr & 0x01) && lsr != 0xFF)
+        return inb(COM1);
+    return -1;
 }
 
 static void scroll(void)

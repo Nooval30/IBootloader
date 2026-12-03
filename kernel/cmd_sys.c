@@ -116,7 +116,7 @@ static void cmd_sleep(char *args)
 /* very small CMOS/RTC reader. we only need the clock regs. */
 static uint8_t cmos_read(uint8_t reg)
 {
-    outb(0x70, reg | 0x80);     /* top bit keeps NMI alone */
+    outb(0x70, reg | 0x80);     /* bit 7 disables NMI for this access */
     return inb(0x71);
 }
 
@@ -136,23 +136,29 @@ static void cmd_date(char *args)
 {
     (void)args;
 
-    while (cmos_read(0x0A) & 0x80)      /* wait until it's not mid-update */
-        ;
+    /* wait out the update-in-progress flag, but with a limit in case the rtc
+     * is missing or stuck */
+    for (uint32_t i = 0; i < 1000000; i++) {
+        if (!(cmos_read(0x0A) & 0x80))
+            break;
+    }
 
-    uint8_t sec  = cmos_read(0x00);
-    uint8_t min  = cmos_read(0x02);
-    uint8_t hour = cmos_read(0x04);
-    uint8_t day  = cmos_read(0x07);
-    uint8_t mon  = cmos_read(0x08);
-    uint8_t year = cmos_read(0x09);
-    uint8_t regb = cmos_read(0x0B);
+    uint8_t sec     = cmos_read(0x00);
+    uint8_t min     = cmos_read(0x02);
+    uint8_t hour    = cmos_read(0x04);
+    uint8_t day     = cmos_read(0x07);
+    uint8_t mon     = cmos_read(0x08);
+    uint8_t year    = cmos_read(0x09);
+    uint8_t century = cmos_read(0x32);
+    uint8_t regb    = cmos_read(0x0B);
 
     if (!(regb & 0x04)) {               /* not binary -> it's BCD */
-        sec  = (uint8_t)bcd_to_bin(sec);
-        min  = (uint8_t)bcd_to_bin(min);
-        day  = (uint8_t)bcd_to_bin(day);
-        mon  = (uint8_t)bcd_to_bin(mon);
-        year = (uint8_t)bcd_to_bin(year);
+        sec     = (uint8_t)bcd_to_bin(sec);
+        min     = (uint8_t)bcd_to_bin(min);
+        day     = (uint8_t)bcd_to_bin(day);
+        mon     = (uint8_t)bcd_to_bin(mon);
+        year    = (uint8_t)bcd_to_bin(year);
+        century = (uint8_t)bcd_to_bin(century);
     }
 
     int pm = hour & 0x80;
@@ -167,7 +173,12 @@ static void cmd_date(char *args)
             hour = 0;
     }
 
-    put2(2000 + year);
+    /* the century register is optional, fall back to 20xx if it looks bogus */
+    uint32_t full_year = (century >= 19 && century <= 99)
+            ? (uint32_t)century * 100 + year
+            : 2000u + year;
+
+    put2(full_year);
     kputc('-');
     put2(mon);
     kputc('-');
@@ -179,6 +190,8 @@ static void cmd_date(char *args)
     kputc(':');
     put2(sec);
     kputc('\n');
+
+    outb(0x70, 0x00);                   /* NMI back on */
 }
 
 static const struct shell_cmd cmds[] = {

@@ -172,6 +172,9 @@ static void handle_key(int c)
     }
 }
 
+/* terminals love to send \r\n, don't turn that into two enters */
+static int swallow_lf;
+
 void shell_run(void)
 {
     prompt();
@@ -179,22 +182,29 @@ void shell_run(void)
     for (;;) {
         int c = -1;
 
-        /* keyboard and serial are both polled. no serial irq yet, so no hlt
-         * here -- the pause just keeps the cpu from spinning flat out. */
         __asm__ volatile("cli");
         if (!keyboard_empty())
             c = keyboard_pop();
+        else
+            c = serial_getc();
         __asm__ volatile("sti");
 
-        if (c < 0)
-            c = serial_getc();
         if (c < 0) {
-            __asm__ volatile("pause");
+            /* both irqs wake us up, so idling here is fine */
+            __asm__ volatile("sti; hlt");
             continue;
         }
 
-        if (c == '\r')
+        if (c == '\r') {
             c = '\n';
+            swallow_lf = 1;
+        } else if (c == '\n' && swallow_lf) {
+            swallow_lf = 0;
+            continue;
+        } else {
+            swallow_lf = 0;
+        }
+
         handle_key(c);
     }
 }

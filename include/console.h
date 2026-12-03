@@ -18,6 +18,7 @@ void kset_color(uint8_t c);
 
 /* serial side of the console, handy for headless qemu */
 void serial_init(void);
+void serial_irq_enable(void);
 int serial_getc(void);      /* -1 when there's nothing to read */
 
 #endif
